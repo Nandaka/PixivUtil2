@@ -427,6 +427,7 @@ dependencies = [
     { name = "demjson3" },
     { name = "mechanize" },
     { name = "pillow" },
+    { name = "pycryptodomex" },
     { name = "pysocks" },
 ]
 
@@ -441,6 +442,7 @@ requires-dist = [
     { name = "demjson3", specifier = ">=3.0.0" },
     { name = "mechanize", specifier = ">=0.4.5" },
     { name = "pillow", specifier = ">=12.3.0" },
+    { name = "pycryptodomex" },
     { name = "pysocks", specifier = ">=1.7.1" },
 ]
 

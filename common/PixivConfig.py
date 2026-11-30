@@ -151,6 +151,7 @@ class PixivConfig():
         ConfigItem("Authentication", "cf_clearance", ""),
         ConfigItem("Authentication", "cf_bm", ""),
         ConfigItem("Authentication", "userAgentImpersonation", "firefox135"),
+        ConfigItem("Authentication", "fanboxPopJwk", ""),
 
         ConfigItem("Pixiv", "numberOfPage", 0),
         ConfigItem("Pixiv", "r18mode", False),

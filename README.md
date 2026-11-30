@@ -283,6 +283,7 @@ Please refer run with `--help` for latest information.
                         13 - Download by Manga Series ID
                             (required: Manga Series ID separated by space
                             optional: --sp=START_PAGE, and --ep=END_PAGE)
+                        fpop - Print the browser import script for the local FANBOX PoP key
                         f1 - Download from supported artists (FANBOX)
                             (optional: End Page)
                         f2 - Download by artist/creator id (FANBOX)
@@ -314,6 +315,16 @@ Please refer run with `--help` for latest information.
                         temporarily overwrites numberOfPage set in config.ini
   -c [PATH], --config [PATH] provide different config.ini
 ```
+
+# FANBOX PoP Setup
+
+You only need this if FANBOX downloads fail with an error like `FANBOX requires a PoP signature but no local key is configured`. If FANBOX downloads already work, you can ignore this.
+
+1. Run `fpop` in the main menu (or start with `-s fpop -x`) to generate a local key and print a console script. Keep *the script* private, it contains your private key.
+2. Log out of FANBOX in your browser, then go back to the FANBOX homepage (`https://www.fanbox.cc/`, it must be the homepage, not a post page, to avoid triggering challenge).
+3. Press `F12`, paste and run *the script* in the Console, log back in, and copy the new `FANBOXSESSID` cookie into `config.ini` (`cookieFanbox`).
+4. Run a FANBOX download (`f1`, `f2`, `f3`, etc.) to confirm it works.
+5. Open any post on FANBOX in your browser. It should briefly redirect to a `/pop?...` page and then back. If the post loads normally, everything is good to go.
 
 # Error Codes
 - 100  = Not Logged in.

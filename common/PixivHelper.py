@@ -23,6 +23,7 @@ import urllib
 import urllib.parse
 import webbrowser
 import zipfile
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta, tzinfo
 from hashlib import md5, sha1, sha256
 from mmap import ACCESS_READ, mmap
@@ -646,6 +647,83 @@ def dump_html(filename, html_text):
     else:
         print_and_log('info', 'Dump not enabled.')
     return ""
+
+
+@contextmanager
+def curl_http_trace(config, label):
+    if not config.debugHttp:
+        yield {}, None
+        return
+
+    from curl_cffi import CurlOpt
+
+    # libcurl's curl_infotype values for HTTP headers and outgoing body data.
+    header_directions = {1: "<", 2: ">"}
+    data_out = 4
+    secret_headers = {"authorization", "proxy-authorization", "cookie", "set-cookie", "x-csrf-token"}
+    secret_fields = secret_headers | {"challenge", "signature", "password", "access_token", "refresh_token", "privatekey"}
+    lines = []
+    request_data = bytearray()
+
+    def on_debug(event, data):
+        if event == data_out:
+            request_data.extend(data)
+            return
+        direction = header_directions.get(event)
+        if direction is None:
+            return
+        for line in data.decode("iso-8859-1").splitlines():
+            name, separator, _ = line.partition(":")
+            if separator and name.lower() in secret_headers:
+                line = f"{name}: <redacted>"
+            lines.append(f"{direction} {line}")
+
+    def format_body(text, secrets):
+        def redact(value):
+            if isinstance(value, dict):
+                result = {}
+                for key, item in value.items():
+                    if key.casefold() in secret_fields:
+                        if isinstance(item, str) and item:
+                            secrets.add(item)
+                        result[key] = "<redacted>"
+                    else:
+                        result[key] = redact(item)
+                return result
+            if isinstance(value, list):
+                return [redact(item) for item in value]
+            return value
+
+        try:
+            body = json.loads(text)
+        except ValueError:
+            pass
+        else:
+            text = json.dumps(redact(body), ensure_ascii=False)
+        for secret in sorted(secrets, key=len, reverse=True):
+            text = text.replace(secret, "<redacted>")
+        return text or "(empty)"
+
+    def record_response(response_text):
+        secrets = set()
+        request_text = request_data.decode("utf-8", errors="replace")
+        request_data.clear()
+        lines.extend(("> [request body]", format_body(request_text, secrets)))
+        if response_text is not None:
+            lines.extend(("< [response body]", format_body(response_text, secrets)))
+
+    try:
+        yield {CurlOpt.VERBOSE: 1, CurlOpt.DEBUGFUNCTION: on_debug}, record_response
+    finally:
+        if request_data:
+            record_response(None)
+        if lines:
+            trace = "\n".join(lines)
+            safePrint(trace)
+            if config.enableDump:
+                filename = dump_html(f"{label} HTTP {time.time_ns()}.http", trace)
+                if filename:
+                    get_logger().debug("HTTP dump: %s", filename)
 
 
 def print_and_log(level, msg, exception: Exception = None, newline=True, end=None):

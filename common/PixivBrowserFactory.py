@@ -9,9 +9,12 @@ import socket
 import sys
 import time
 import traceback
+from contextlib import closing, contextmanager
+from copy import copy
+from functools import partial
 from typing import List, Literal, Tuple, Union
 from urllib.error import HTTPError
-from urllib.parse import urlparse
+from urllib.parse import quote, urlencode, urljoin, urlparse
 from urllib.request import Request
 
 import curl_cffi
@@ -21,6 +24,7 @@ import socks
 from bs4 import BeautifulSoup
 from colorama import Fore, Style
 
+import common.PixivFanboxPop as PixivFanboxPop
 import common.PixivHelper as PixivHelper
 from common.PixivException import PixivException
 from common.PixivOAuth import PixivOAuth
@@ -1203,34 +1207,78 @@ class PixivBrowser(mechanize.Browser):
         post = FanboxPost(post_id, artist, js["body"]["post"], _tzInfo)
         return post
 
+    @contextmanager
+    def _fanbox_api_request(self, session, record_response, method, endpoint, payload=None, *,
+                            headers=None, response_for_trace=None):
+        url = urljoin(session.base_url, endpoint)
+        logger = PixivHelper.get_logger()
+        logger.debug("FANBOX HTTP request: %s %s", method, url)
+        with closing(session.request(method, url, json=payload, headers=headers)) as response:
+            logger.debug("FANBOX HTTP response: %s %s -> %s", method, url, response.status_code)
+            if record_response is not None:
+                body = response.text
+                if response_for_trace is not None:
+                    body = response_for_trace(body)
+                record_response(body)
+            yield response
+
+    def _fanbox_api_cookies(self):
+        hosts = ("api.fanbox.cc", "www.fanbox.cc")
+        cookies = http.cookiejar.CookieJar()
+        scoped_cookies = []
+        for cookie in self._ua_handlers["_cookies"].cookiejar:
+            if cookie.domain == "fanbox.cc" and not cookie.domain_specified:
+                # Config cookies use the bare domain; both FANBOX hosts need a copy.
+                for host in hosts:
+                    host_cookie = copy(cookie)
+                    host_cookie.domain = host
+                    cookies.set_cookie(host_cookie)
+            elif cookie.domain in ("fanbox.cc", ".fanbox.cc", *hosts):
+                scoped_cookies.append(cookie)
+
+        # Keep the original host-specific cookie when it replaces a config cookie.
+        for cookie in scoped_cookies:
+            cookies.set_cookie(cookie)
+        return cookies
+
     def fanboxGetPostJsonById(self, post_id, artist=None):
         self.fanbox_is_logged_in()
         # https://fanbox.pixiv.net/api/post.info?postId=279561
         # https://www.pixiv.net/fanbox/creator/104409/post/279561
-        p_url = f"https://api.fanbox.cc/post.info?postId={post_id}"
+        p_url = f"https://api.fanbox.cc/post.info?{urlencode({'postId': post_id})}"
         # referer doesn't seeem to be essential
-        p_referer = f"https://www.fanbox.cc/@{artist.creatorId if artist else ''}/posts/{post_id}"
+        p_referer = "https://www.fanbox.cc/"
+        if artist and artist.creatorId:
+            creator_id = quote(str(artist.creatorId), safe="")
+            post_path = quote(str(post_id), safe="")
+            p_referer = f"https://www.fanbox.cc/@{creator_id}/posts/{post_path}"
         PixivHelper.get_logger().debug('Getting post detail from %s', p_url)
         p_req = mechanize.Request(p_url)
         p_req.add_header('Accept', 'application/json, text/plain, */*')
         p_req.add_header('Referer', p_referer)
         p_req.add_header('Origin', 'https://www.fanbox.cc')
         p_req.add_header('User-Agent', self._config.useragent)
-        p_req.add_header('Cookie', "; ".join(
-            f"{c.name}={c.value}" for c in self._ua_handlers['_cookies'].cookiejar
-            if c.domain in (".fanbox.cc", "fanbox.cc", "api.fanbox.cc")
-        ))
         impersonation = self._config.userAgentImpersonation or "firefox135" # default value
 
-        try:
-            p_res = curl_cffi.get(p_url, impersonate=impersonation, headers=p_req.headers)
-        except HTTPError as ex:
-            if ex.code in [404]:
-                raise PixivException("Fanbox post not found!", PixivException.OTHER_ERROR)
-            raise
-        p_response = p_res.text
+        with (
+            PixivHelper.curl_http_trace(self._config, "FANBOX") as (curl_options, record_response),
+            curl_cffi.Session(
+                base_url="https://api.fanbox.cc",
+                headers=p_req.headers,
+                cookies=self._fanbox_api_cookies(),
+                impersonate=impersonation,
+                allow_redirects=False,
+                curl_options=curl_options,
+            ) as session,
+        ):
+            request = partial(self._fanbox_api_request, session, record_response)
+            with PixivFanboxPop.get_with_retry(self._config, request, p_url, p_referer) as p_res:
+                if p_res.status_code == 404:
+                    raise PixivException("Fanbox post not found!", errorCode=PixivException.OTHER_ERROR)
+                p_res.raise_for_status()
+                p_response = p_res.text
+
         PixivHelper.get_logger().debug(p_response)
-        p_res.close()
         js = demjson3.decode(p_response)
         return js
 
