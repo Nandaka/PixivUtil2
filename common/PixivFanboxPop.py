@@ -74,9 +74,13 @@ def _fetch_csrf_token(url, *, request, return_to):
         raise PixivException("FANBOX returned an invalid PoP redirect URL.",
                              errorCode=PixivException.CANNOT_LOGIN) from None
 
-    query = [("return_to", return_to)]
-    query.extend((name, value) for name, value in parse_qsl(target.query, keep_blank_values=True)
-                 if name != "return_to")
+    query = parse_qsl(target.query, keep_blank_values=True)
+    for i, (name, _) in enumerate(query):
+        if name == "return_to":
+            query[i] = (name, return_to)
+            break
+    else:
+        query.append(("return_to", return_to))
     pop_url = target._replace(query=urlencode(query)).geturl()
 
     def redact_metadata(body):
