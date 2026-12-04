@@ -3,6 +3,7 @@
 import datetime
 import gc
 import getpass
+import json
 import os
 import platform
 import re
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import traceback
 from optparse import OptionParser
+from textwrap import dedent
 
 import colorama
 from colorama import Back, Fore, Style
@@ -17,6 +19,7 @@ from colorama import Back, Fore, Style
 import common.PixivBrowserFactory as PixivBrowserFactory
 import common.PixivConfig as PixivConfig
 import common.PixivConstant as PixivConstant
+import common.PixivFanboxPop as PixivFanboxPop
 import common.PixivHelper as PixivHelper
 import handler.PixivArtistHandler as PixivArtistHandler
 import handler.PixivBatchHandler as PixivBatchHandler
@@ -184,6 +187,7 @@ def menu():
     print(' f5. Download from custom list (FANBOX)')
     print(' f6. Download Pixiv by FANBOX Artist ID')
     print(' f7. Download from latest supporting posts (FANBOX)')
+    print(' fpop. Print browser import script for the local FANBOX PoP key')
     print(Style.BRIGHT + '── Sketch '.ljust(PADDING, "─") + Style.RESET_ALL)
     print(' s1. Download by creator id (Sketch)')
     print(' s2. Download by post id (Sketch)')
@@ -1081,6 +1085,8 @@ def menu_fanbox_download_from_list(op_is_valid, via, args, options):
             else:
                 continue
         except PixivException as pex:
+            if pex.errorCode == PixivException.CANNOT_LOGIN:
+                raise
             PixivHelper.print_and_log("error", f"Error processing FANBOX Artist in {via_type} list: {artist_id} ==> {pex.message}")
 
 
@@ -1105,6 +1111,8 @@ def menu_fanbox_download_by_post_id(op_is_valid, args, options):
             else:
                 continue
         except PixivException as pex:
+            if pex.errorCode == PixivException.CANNOT_LOGIN:
+                raise
             PixivHelper.print_and_log("error", f"Error processing FANBOX post: {post_id} ==> {pex.message}")
 
 
@@ -1134,7 +1142,51 @@ def menu_fanbox_download_latest_supporting_posts(op_is_valid, args, options):
                 PixivHelper.print_and_log("info", f"FANBOX post: {post.imageId}, processing aborted")
                 break
         except PixivException as pex:
+            if pex.errorCode == PixivException.CANNOT_LOGIN:
+                raise
             PixivHelper.print_and_log("error", f"Error processing FANBOX post: {post.imageId} ==> {pex.message}")
+
+
+def menu_fanbox_pop_browser_import():
+    try:
+        PixivFanboxPop.ensure_key(__config__)
+        private_jwk = json.dumps(json.loads(__config__.fanboxPopJwk))
+    except ValueError as ex:
+        print(ex)
+        return
+
+    script = dedent("""\
+        (async () => {
+            if (location.origin !== "https://www.fanbox.cc") {
+                throw new Error("Run this on https://www.fanbox.cc");
+            }
+            const privateJwk = __PRIVATE_JWK__;
+            const { kty, crv, x, y } = privateJwk;
+            const algorithm = { name: "ECDSA", namedCurve: "P-256" };
+            const [privateKey, publicKey] = await Promise.all([
+                crypto.subtle.importKey("jwk", privateJwk, algorithm, false, ["sign"]),
+                crypto.subtle.importKey("jwk", { kty, crv, x, y }, algorithm, true, ["verify"]),
+            ]);
+            const db = await new Promise((resolve, reject) => {
+                const request = indexedDB.open("fanbox_pop", 1);
+                request.onupgradeneeded = () => request.result.createObjectStore("key_pair");
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            try {
+                await new Promise((resolve, reject) => {
+                    const transaction = db.transaction("key_pair", "readwrite");
+                    transaction.oncomplete = resolve;
+                    transaction.onabort = () => reject(transaction.error ?? new Error("PoP key write aborted"));
+                    transaction.objectStore("key_pair").put({ privateKey, publicKey }, "default");
+                });
+            } finally {
+                db.close();
+            }
+            console.info("FANBOX PoP key saved.");
+        })();""")
+    print("Paste into the console on https://www.fanbox.cc to replace its default PoP key.")
+    print(script.replace("__PRIVATE_JWK__", private_jwk))
 
 
 def menu_fanbox_download_by_id(op_is_valid, args, options):
@@ -1166,6 +1218,8 @@ def menu_fanbox_download_by_id(op_is_valid, args, options):
             else:
                 continue
         except PixivException as pex:
+            if pex.errorCode == PixivException.CANNOT_LOGIN:
+                raise
             PixivHelper.print_and_log("error", f"Error processing FANBOX Artist: {member_id} ==> {pex.message}")
 
 
@@ -1373,7 +1427,7 @@ def setup_option_parser():
 
     global __valid_options
     __valid_options = ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', 'm1', 'm2', 'm3', 'm4',
-                       'f1', 'f2', 'f3', 'f4', 'f5', 'f7',
+                       'fpop', 'f1', 'f2', 'f3', 'f4', 'f5', 'f7',
                        's1', 's2',
                        'l', 'd', 'e', 'm', 'b', 'p', 'c')
     parser = OptionParser()
@@ -1397,6 +1451,7 @@ m1 - Metadata by member_id                          \n
 m2 - Metadata by image_id                           \n
 m3 - Metadata by manga series id                    \n
 m4 - Metadata by tag                                \n
+fpop - Print FANBOX PoP key browser import script    \n
 f1 - Download from supporting list (FANBOX)         \n
 f2 - Download by artist/creator id (FANBOX)         \n
 f3 - Download by post id (FANBOX)                   \n
@@ -1651,6 +1706,8 @@ def main_loop(ewd, op_is_valid, selection, np_is_valid_local, args, options):
                 menu_fanbox_download_pixiv_by_fanbox_id(op_is_valid, args, options)
             elif selection == 'f7':
                 menu_fanbox_download_latest_supporting_posts(op_is_valid, args, options)
+            elif selection == 'fpop':
+                menu_fanbox_pop_browser_import()
             # END PIXIV FANBOX
             # PIXIV Sketch
             elif selection == 's1':

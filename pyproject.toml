@@ -14,5 +14,6 @@ dependencies = [
     "demjson3>=3.0.0",
     "mechanize>=0.4.5",
     "pillow>=12.3.0",
+    "pycryptodomex",
     "pysocks>=1.7.1",
 ]
