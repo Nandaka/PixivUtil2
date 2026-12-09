@@ -616,6 +616,9 @@ Please refer run with `--help` for latest information.
 - defaultSketchOption
 
   Skip the "Include Pixiv Sketch" prompt when downloading by `member_id` option by using a default option. Set the value to `y` to always include sketches or `n` to exclude sketches from the download.
+- defaultNovelOption
+
+  Answer the "Include novels" prompt of downloading by `member_id` (1) and from a list (4). Set the value to `y` to always include novels or `n` to exclude them; leave it empty to be asked each time. Default is `n`. On the command line, `--include_novel` decides instead.
 - downloadNovelImages
 
   Download a novel's cover, the images uploaded into its text (`[uploadedimage:...]`) and the pixiv illustrations it shows (`[pixivimage:...]`), and put them into its .html as data URIs, so the page shows them without a connection. Default is `True`.

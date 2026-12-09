@@ -207,6 +207,18 @@ def menu():
     return sel
 
 
+def ask_include_novel():
+    default_novel = __config__.defaultNovelOption.lower()
+    if default_novel == 'y':
+        print("Including novels.")
+        return True
+    if default_novel == 'n':
+        print("Excluding novels.")
+        return False
+    include_novel_ask = input('Include novels [y/n, default is no]? ').rstrip("\r") or 'n'
+    return include_novel_ask.lower() == 'y'
+
+
 def menu_download_by_member_id(opisvalid, args, options):
     __log__.info('Member id mode (1).')
     current_member = 1
@@ -246,8 +258,7 @@ def menu_download_by_member_id(opisvalid, args, options):
             include_sketch_ask = input('Include Pixiv Sketch [y/n, default is no]? ').rstrip("\r") or 'n'
             if include_sketch_ask.lower() == 'y':
                 include_sketch = True
-        include_novel_ask = input('Include novels [y/n, default is no]? ').rstrip("\r") or 'n'
-        include_novel = include_novel_ask.lower() == 'y'
+        include_novel = ask_include_novel()
 
         member_ids = PixivHelper.get_ids_from_csv(member_ids)
         PixivHelper.print_and_log('info', f"Member IDs: {member_ids}")
@@ -603,8 +614,7 @@ def menu_download_from_list(opisvalid, args, options):
         include_sketch_ask = input('Include Pixiv Sketch [y/n, default is no]? ').rstrip("\r") or 'n'
         if include_sketch_ask.lower() == 'y':
             include_sketch = True
-        include_novel_ask = input('Include novels [y/n, default is no]? ').rstrip("\r") or 'n'
-        include_novel = include_novel_ask.lower() == 'y'
+        include_novel = ask_include_novel()
         if len(test_tags) > 0:
             tags = test_tags
 

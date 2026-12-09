@@ -107,6 +107,9 @@ class PixivConfig():
         ConfigItem("Settings", "setLastModified", True),
         ConfigItem("Settings", "useLocalTimezone", False),
         ConfigItem("Settings", "defaultSketchOption", ""),
+        # y or n answers the "Include novels" prompt of modes 1 and 4;
+        # anything else asks
+        ConfigItem("Settings", "defaultNovelOption", "n"),
         # a novel's cover, uploaded images and pixiv images, put into its
         # .html as data URIs so the page needs nothing else
         ConfigItem("Settings", "downloadNovelImages", True),
