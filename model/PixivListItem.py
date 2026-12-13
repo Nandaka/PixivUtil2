@@ -2,7 +2,6 @@
 # pylint: disable=I0011, C, C0302
 
 import os
-import re
 from urllib import parse
 
 import common.PixivHelper as PixivHelper
@@ -77,16 +76,16 @@ class PixivListItem(object):
                         path = path.replace('%root%', '')
 
                     path = os.path.abspath(path)
-                    # have drive letter
-                    if re.match(r'[a-zA-Z]:', path):
-                        dirpath = path.split(os.sep, 1)
-                        dirpath[1] = PixivHelper.sanitize_filename(
-                            dirpath[1], None)
-                        path = os.sep.join(dirpath)
+                    # have drive letter or UNC share (\\server\share): keep it, sanitize the rest
+                    drive, rest = os.path.splitdrive(path)
+                    if drive:
+                        path = drive + PixivHelper.sanitize_filename(rest, None)
                     else:
                         path = PixivHelper.sanitize_filename(path, rootDir)
 
-                    path = path.replace('\\\\', '\\')
+                    # keep the leading \\ of UNC/network paths (e.g. \\cryptomator-vault\...)
+                    unc_prefix = '\\\\' if path.startswith('\\\\') else ''
+                    path = unc_prefix + path[len(unc_prefix):].replace('\\\\', '\\')
                     path = path.replace('\\', os.sep)
 
                 list_item = PixivListItem(member_id, path)

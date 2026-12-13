@@ -1812,10 +1812,12 @@ def main():
     # Yavos: adding File for downloadlist
     now = datetime.date.today()
     dfilename = __config__.downloadListDirectory + os.sep + 'Downloaded_on_' + now.strftime('%Y-%m-%d') + '.txt'
-    if not re.match(r'[a-zA-Z]:', dfilename):
+    if not os.path.isabs(dfilename):
         dfilename = sys.path[0] + os.sep + dfilename
         # dfilename = sys.path[0].rsplit('\\',1)[0] + '\\' + dfilename #Yavos: only useful for myself
-    dfilename = dfilename.replace('\\\\', '\\')
+    # keep the leading \\ of UNC/network paths (e.g. \\cryptomator-vault\...)
+    unc_prefix = '\\\\' if dfilename.startswith('\\\\') else ''
+    dfilename = unc_prefix + dfilename[len(unc_prefix):].replace('\\\\', '\\')
     dfilename = dfilename.replace('\\', os.sep)
     dfilename = dfilename.replace(os.sep + 'library.zip' + os.sep + '.', '')
 
